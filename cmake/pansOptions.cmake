@@ -34,11 +34,11 @@ target_compile_options(pans_options INTERFACE
 
 # ===== Release/RelWithDebInfo Options =====
 target_compile_options(pans_options INTERFACE
-    $<$<CONFIG:Release>:-NDEBUG>
+    $<$<CONFIG:Release>:-DNDEBUG>
     $<$<CONFIG:Release>:-O2>
     $<$<CONFIG:Release>:-fno-omit-frame-pointer>
 
-    $<$<CONFIG:RelWithDebInfo>:-NDEBUG>
+    $<$<CONFIG:RelWithDebInfo>:-DNDEBUG>
     $<$<CONFIG:RelWithDebInfo>:-O2>
     $<$<CONFIG:RelWithDebInfo>:-g>
     $<$<CONFIG:RelWithDebInfo>:-fno-omit-frame-pointer>
