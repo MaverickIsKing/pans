@@ -46,7 +46,7 @@ std::chrono::nanoseconds BenchmarkThreads(std::size_t thread_count, Operation&& 
         threads.emplace_back([&, thread_index](){
             ready.count_down();
             start_gate.wait();
-            operation(thread_index, OperationsForThread(thread_index, thread_count));
+            operation(OperationsForThread(thread_index, thread_count));
             finished.count_down();
         });
     }
@@ -68,45 +68,57 @@ std::chrono::nanoseconds BenchmarkThreads(std::size_t thread_count, Operation&& 
 std::chrono::nanoseconds BenchmarkMutex(std::size_t thread_count)
 {
     g_Counter = 0;
-    const auto elapsed = BenchmarkThreads(thread_count, [](std::size_t, uint64_t operations){
+    const auto elapsed = BenchmarkThreads(thread_count, [](uint64_t operations){
             for(uint64_t index = 0; index < operations; ++index)
             {
                 std::lock_guard<std::mutex> lock(g_mutex);
                 ++g_Counter;
             }
         });
+
+    if(g_Counter != g_target) {
+        throw std::runtime_error("mutex correctness check failed.");
+    }
     return elapsed;
 }
 
 std::chrono::nanoseconds BenchmarkSharedMutex(std::size_t thread_count)
 {
     g_Counter = 0;
-    const auto elapsed = BenchmarkThreads(thread_count, [](std::size_t, uint64_t operations){
+    const auto elapsed = BenchmarkThreads(thread_count, [](uint64_t operations){
             for(uint64_t index = 0; index < operations; ++index)
             {
                 std::unique_lock<std::shared_mutex> lock(g_sharedMutex);
                 ++g_Counter;
             }
         });
+
+    if(g_Counter != g_target) {
+        throw std::runtime_error("mutex correctness check failed.");
+    }
     return elapsed;
 }
 
 std::chrono::nanoseconds BenchmarkAtomic(std::size_t thread_count)
 {
     g_atomicCounter.store(0, std::memory_order_relaxed);
-    const auto elapsed = BenchmarkThreads(thread_count, [](std::size_t, uint64_t operations){
+    const auto elapsed = BenchmarkThreads(thread_count, [](uint64_t operations){
             for(uint64_t index = 0; index < operations; ++index)
             {
                 g_atomicCounter.fetch_add(1, std::memory_order_relaxed);
             }
         });
+
+    if(g_Counter != g_target) {
+        throw std::runtime_error("mutex correctness check failed.");
+    }
     return elapsed;
 }
 
 std::chrono::nanoseconds BenchmarkAtomicCas(std::size_t thread_count)
 {
     g_atomicCounter.store(0, std::memory_order_relaxed);
-    const auto elapsed = BenchmarkThreads(thread_count, [](std::size_t, uint64_t operations){
+    const auto elapsed = BenchmarkThreads(thread_count, [](uint64_t operations){
             for(uint64_t index = 0; index < operations; ++index)
             {
                 uint64_t expected = g_atomicCounter.load(std::memory_order_relaxed);
@@ -116,6 +128,10 @@ std::chrono::nanoseconds BenchmarkAtomicCas(std::size_t thread_count)
                 }
             }
         });
+
+    if(g_Counter != g_target) {
+        throw std::runtime_error("mutex correctness check failed.");
+    }
     return elapsed;
 }
 
@@ -137,8 +153,8 @@ void PrintResult(std::string_view name, double time_elapsed)
 {
     const double nanosecond_per_operation = time_elapsed / static_cast<double>(g_target);
     std::cout << std::left << std::setw(14) << name << std::right
-              << time_elapsed << " ns \ttotal, "
-              << nanosecond_per_operation << " ns \tper op." << std::endl;
+              << time_elapsed << " \tns total, "
+              << nanosecond_per_operation << " \tns/op." << std::endl;
 }
 
 
