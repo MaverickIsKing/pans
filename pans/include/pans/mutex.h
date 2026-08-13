@@ -23,11 +23,11 @@ inline void cpu_relax() noexcept {
 }
 
 
-namespace pans{
+namespace pans {
 
 #if defined(__linux__) && defined(__GLIBC__)
 
-class SpinLock{
+class SpinLock {
 private:
     pthread_spinlock_t m_mutex{};
 public:
@@ -53,7 +53,7 @@ public:
 
 #else
 
-class SpinLock{
+class SpinLock {
 private:
     std::atomic_flag m_mutex = ATOMIC_FLAG_INIT;
 public:
@@ -79,6 +79,37 @@ public:
 
     void unlock() noexcept {
         m_mutex.clear(std::memory_order_release);
+    }
+};
+
+class AtomicWaitLock {
+private:
+    std::atomic<bool> m_mutex{false};
+public:
+    using Lock = std::lock_guard<AtomicWaitLock>;
+
+    AtomicWaitLock() noexcept = default;
+    ~AtomicWaitLock() noexcept = default;    
+
+    AtomicWaitLock(const AtomicWaitLock&) = delete;
+    AtomicWaitLock& operator=(const AtomicWaitLock&) = delete;
+
+    void lock() noexcept {
+        bool expected = false;
+        while(!m_mutex.compare_exchange_weak(expected, true, std::memory_order_acquire, std::memory_order_relaxed)) {
+            std::atomic_wait_explicit(&m_mutex, true, std::memory_order_relaxed);
+            expected = false;
+        }
+    }
+
+    [[nodiscard]] bool try_lock() noexcept {
+        bool expected = false;
+        return m_mutex.compare_exchange_strong(expected, true, std::memory_order_acquire, std::memory_order_relaxed);
+    }
+
+    void unlock() noexcept {
+        m_mutex.store(false, std::memory_order_release);
+        std::atomic_notify_one(&m_mutex);
     }
 };
 

@@ -19,7 +19,7 @@ constexpr int RUNS = 7;
 uint64_t g_target = 0;
 uint64_t g_Counter = 0;
 
-class SpinLock{
+class SpinLock {
 private:
     std::atomic_flag m_mutex = ATOMIC_FLAG_INIT;
 public:
@@ -45,6 +45,37 @@ public:
 
     void unlock() noexcept {
         m_mutex.clear(std::memory_order_release);
+    }
+};
+
+class AtomicWaitLock {
+private:
+    std::atomic<bool> m_mutex{false};
+public:
+    using Lock = std::lock_guard<AtomicWaitLock>;
+
+    AtomicWaitLock() noexcept = default;
+    ~AtomicWaitLock() noexcept = default;    
+
+    AtomicWaitLock(const AtomicWaitLock&) = delete;
+    AtomicWaitLock& operator=(const AtomicWaitLock&) = delete;
+
+    void lock() noexcept {
+        bool expected = false;
+        while(!m_mutex.compare_exchange_weak(expected, true, std::memory_order_acquire, std::memory_order_relaxed)) {
+            std::atomic_wait_explicit(&m_mutex, true, std::memory_order_relaxed);
+            expected = false;
+        }
+    }
+
+    [[nodiscard]] bool try_lock() noexcept {
+        bool expected = false;
+        return m_mutex.compare_exchange_strong(expected, true, std::memory_order_acquire, std::memory_order_relaxed);
+    }
+
+    void unlock() noexcept {
+        m_mutex.store(false, std::memory_order_release);
+        std::atomic_notify_one(&m_mutex);
     }
 };
 
@@ -141,7 +172,8 @@ int main(int argc, char** argv)
     {
         std::cout << "# of threads: " << thread_count << std::endl;
         PrintResult("pthread_spinlock::SpinLock",   Run([&]() {return BenchmarkMutex<pans::SpinLock>(thread_count);}));
-        PrintResult("atomic_flag::SpinLock",        Run([&]() {return BenchmarkMutex<pans::SpinLock>(thread_count);}));
+        PrintResult("atomic_flag::SpinLock",        Run([&]() {return BenchmarkMutex<SpinLock>(thread_count);}));
+        PrintResult("atomic_wait",                  Run([&]() {return BenchmarkMutex<AtomicWaitLock>(thread_count);}));
         PrintResult("std::mutex",                   Run([&]() {return BenchmarkMutex<std::mutex>(thread_count);}));
         std::cout << std::endl;
     }
