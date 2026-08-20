@@ -13,7 +13,7 @@
 namespace pans::detail {
 
 template<std::size_t INLINE_CAPACITY>
-class InLineBuffer {
+class InlineBuffer {
 private:
     std::array<char, INLINE_CAPACITY> m_inline{};
     std::vector<char> m_overflow;
@@ -61,10 +61,10 @@ public:
 template<std::size_t INLINE_CAPACITY>
 class SmallStreamBuffer final : public std::streambuf {
 private:
-    InLineBuffer<INLINE_CAPACITY>& m_buffer;
+    InlineBuffer<INLINE_CAPACITY>& m_buffer;
 
 public:
-    explicit SmallStreamBuffer(InLineBuffer<INLINE_CAPACITY>& buffer) noexcept : m_buffer(buffer) {}
+    explicit SmallStreamBuffer(InlineBuffer<INLINE_CAPACITY>& buffer) noexcept : m_buffer(buffer) {}
 
 protected:
     std::streamsize xsputn(const char* data, std::streamsize size) override {

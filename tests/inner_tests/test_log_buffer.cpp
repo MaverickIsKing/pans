@@ -24,7 +24,7 @@ std::uint64_t Observe(std::string_view value) noexcept {
 }
 
 std::uint64_t WriteWithSmallStreamBuffer(std::string_view message) {
-    pans::detail::InLineBuffer<pans::detail::LOG_MESSAGE_INLINE_CAPACITY> buffer;
+    pans::detail::InlineBuffer<pans::detail::LOG_MESSAGE_INLINE_CAPACITY> buffer;
     pans::detail::SmallStreamBuffer<pans::detail::LOG_MESSAGE_INLINE_CAPACITY> stream_buffer(buffer);
     std::ostream stream(&stream_buffer);
     stream << message;
