@@ -20,7 +20,7 @@ public:
     void sync();
 
 protected:
-    virtual void writeUnlocked(std::string_view formatted_record) noexcept;
+    virtual void writeUnlocked(std::string_view formatted_record) noexcept = 0;
     virtual void flushUnlocked() noexcept = 0;
     virtual void syncUnlocked() noexcept = 0;
 
