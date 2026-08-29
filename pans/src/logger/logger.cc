@@ -86,7 +86,7 @@ void Logger::Impl::submit(const detail::LogRecordView& record) noexcept {
     if(static_cast<u8>(record.m_level) < static_cast<u8>(getLevel())) {
         return;
     }
-    std::shared_lock<std::shared_mutex> lock(m_mutex);
+    std::unique_lock<std::shared_mutex> lock(m_mutex);
     if(m_appenders.empty()) {
         lock.unlock();
         if(m_root != nullptr) {
