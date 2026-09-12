@@ -6,7 +6,7 @@ set_property(CACHE PANS_THIRD_PARTY_BUILD_TYPE PROPERTY STRINGS Debug Release Re
 option(PANS_UPDATE_SUBMODULES "Initialize missing third-party git submodules" ON)
 option(PANS_REUSE_INSTALLED_DEPENDENCIES "Reuse compatible dependencies from third_party/output" ON)
 
-# submodule sentinels
+# 子模块哨兵文件
 set(_pans_required_submodules
     "third_party/yaml-cpp|CMakeLists.txt"
     "third_party/abseil-cpp|CMakeLists.txt"

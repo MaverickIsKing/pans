@@ -2,6 +2,9 @@ file(GLOB_RECURSE PANS_SOURCES CONFIGURE_DEPENDS *.cpp *.cc *.c)
 file(GLOB_RECURSE PANS_HEADERS CONFIGURE_DEPENDS *.h *.hpp)
 
 add_library(pans STATIC ${PANS_SOURCES} ${PANS_HEADERS})
+redefine_file_macro("${PANS_SOURCES}")
+
+target_compile_features(pans PUBLIC cxx_std_20)
 
 target_include_directories(pans
     PUBLIC
@@ -12,6 +15,19 @@ target_include_directories(pans
 )
 
 target_link_libraries(pans PUBLIC pans_options)
+
+target_link_libraries(pans PUBLIC Threads::Threads)
+
+if(WIN32)
+    target_link_libraries(pans PRIVATE dbghelp)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_libraries(pans PRIVATE PkgConfig::PANS_LIBDW)
+endif()
+
+target_link_libraries(pans PUBLIC yaml-cpp::yaml-cpp)
+
+
+add_dependencies(pans pans_third_party_dependencies)
 
 target_compile_options(pans PRIVATE
     $<$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>:
@@ -26,6 +42,6 @@ install(TARGETS pans
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
 
-install(FILES ${PANS_HEADERS}
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/pans
-)
+install(TARGETS pans_options EXPORT pansTargets)
+
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})

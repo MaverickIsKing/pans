@@ -7,18 +7,19 @@ target_compile_options(pans_options INTERFACE
         -Wextra
         -Wpedantic
         -fno-strict-aliasing
+        -Wno-builtin-macro-redefined # ignore __FILE__ redefinition warning
     >    
 )
 
 target_compile_options(pans_options INTERFACE
     $<$<AND:$<PLATFORM_ID:Linux>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:
-        -fPIC
+        -fPIC # position independent code
     >
 )
 
 target_link_options(pans_options INTERFACE
     $<$<AND:$<PLATFORM_ID:Linux>,$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>>>:
-        -rdynamic
+        -rdynamic # for stack tracing
     >
 )
 
