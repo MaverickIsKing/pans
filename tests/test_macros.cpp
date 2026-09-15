@@ -66,7 +66,7 @@ void test_assert_macros()
     }
     std::cout << "A-------------------------------------------------------: " << i << std::endl;
     for(i = 0; i < 10; ++i){
-        ASSERT_CONTINUE2(i != never_reached_condition, "loop index should not be " << i);
+        ASSERT_CONTINUE2(i != never_reached_condition, "Loop index should not be " << i);
     }
     std::cout << "B-------------------------------------------------------: " << i << std::endl;
     for(i = 0; i < 10; ++i){
@@ -75,7 +75,7 @@ void test_assert_macros()
     }
     std::cout << "C-------------------------------------------------------: " << i << std::endl;
     for(i = 0; i < 10; ++i){
-        ASSERT_BREAK2(i != never_reached_condition, "loop index should not be " << i);
+        ASSERT_BREAK2(i != never_reached_condition, "Loop index should not be " << i);
     }
     std::cout << "D-------------------------------------------------------: " << i << std::endl;
     for(i = 0; i < 10; ++i){
@@ -84,7 +84,7 @@ void test_assert_macros()
     }
     std::cout << "E-------------------------------------------------------: " << i << std::endl;
     for(i = 0; i < 10; ++i){
-        ASSERT_NOEFFECT2(i != never_reached_condition, "loop index should not be " << i);
+        ASSERT_NOEFFECT2(i != never_reached_condition, "Loop index should not be " << i);
     }
     std::cout << "F-------------------------------------------------------: " << i << std::endl;
 

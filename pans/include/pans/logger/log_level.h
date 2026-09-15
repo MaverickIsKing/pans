@@ -1,16 +1,16 @@
 #ifndef PANS_INCLUDE_PANS_LOGGER_LOG_LEVEL_H
 #define PANS_INCLUDE_PANS_LOGGER_LOG_LEVEL_H
 
-#include <cstdint>
 #include <string_view>
 
 #include <pans/export.h>
+#include <pans/types.h>
 
 namespace pans {
 
 class PANS_API LogLevel final {
 public:
-    enum class Level : std::uint8_t {
+    enum class Level : u8 {
         LOG_LV_DEBUG = 1, // Record debug details, eg: variable values, program exectuion streamline, etc.
         LOG_LV_INFO = 2, // Record runtime info, eg: service started, DB connected, players connected, etc.
         LOG_LV_WARN = 3, // Possible errors or functional abnormalities, but the program is still running.

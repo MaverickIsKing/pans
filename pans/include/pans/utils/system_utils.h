@@ -12,6 +12,7 @@ namespace pans {
 
 [[nodiscard]] PANS_API u64 GetFiberId() noexcept;
 
+[[nodiscard]] PANS_API std::string GetBacktrace(int size = 20, int skip = 1, const std::string& prefix = "");
 
 }
 
