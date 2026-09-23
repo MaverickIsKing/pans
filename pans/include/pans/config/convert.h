@@ -24,7 +24,7 @@ namespace detail {
 
 [[noreturn]] PANS_API void ThrowConvertError(std::string_view type_name, std::string_view reason, std::string_view value = {});
 
-[[nodiscard]] PANS_API bool ParseBool(std::string_view test, bool& out) noexcept;
+[[nodiscard]] PANS_API bool ParseBool(std::string_view text, bool& out) noexcept;
 
 [[nodiscard]] PANS_API const std::string& ScalarText(const YAML::Node& node, std::string_view type_name);
 
@@ -89,7 +89,7 @@ concept YamlEncodable = requires(const T& value)
     { YAML::convert<T>::encode(value) } -> std::convertible_to<YAML::Node>;
 };
 
-}
+} // namespace pans::detail
 
 template<typename T>
 class ConfigConvert
@@ -265,6 +265,6 @@ class ConfigConvert<std::map<std::string, T, C, A>> : public detail::StringMapCo
 template<typename T, typename H, typename E, typename A>
 class ConfigConvert<std::unordered_map<std::string, T, H, E, A>> : public detail::StringMapConvert<std::unordered_map<std::string, T, H, E, A>> {};
 
-}
+} // namespace pans
 
 #endif
