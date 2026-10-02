@@ -52,7 +52,7 @@ public:
     virtual void clearListeners() = 0;
     [[nodiscard]] virtual std::size_t listenerCount() const = 0;
 
-private:
+protected:
     std::string m_name;
     std::string m_description;
 };
@@ -139,7 +139,7 @@ public:
         std::lock_guard<std::mutex> lock(m_listenersMutex);
         for (auto it = m_listeners.begin(); it != m_listeners.end(); ++it)
         {
-            if (it->m_id = id)
+            if (it->m_id == id)
             {
                 m_listeners.erase(it);
                 return;

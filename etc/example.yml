@@ -10,7 +10,7 @@ test:
     - 30
     - 40
     - 20
-  int_unorderd_set: [20, 30, 40, 20]
+  int_unordered_set: [20, 30, 40, 20]
   str_int_map:
     k: 30
     k1: 20
@@ -24,13 +24,13 @@ class:
   person:
     name: Maverick
     age: 30
-    sex: true
+    gender: true
   map:
     pans01:
       name: 韩云青
       age: 29
-      sex: true
+      gender: true
     pans02:
       name: MM
       age: 30
-      sex: false
+      gender: false

@@ -37,7 +37,7 @@ public:
         auto typed = std::dynamic_pointer_cast<ConfigVar<T>>(base);
         if (!typed)
         {
-            detail::ReportConfigError("Config::Lookup", base->getName(), TypeName<T>, "a registered configuration is using a different converter");
+            detail::ReportConfigError("Config::Lookup", base->getName(), TypeName<T>(), "a registered configuration is using a different converter");
         }
         return typed;
     }
