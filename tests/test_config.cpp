@@ -70,7 +70,7 @@ int main(int argc, char** argv)
 
     int port_change_count = 0;
     const pans::ListenerId port_listener_id = port->addListener(
-        [&port_change_count](const int& old_value, const int& new_value)
+        [&port_change_count]([[maybe_unused]]const int& old_value, [[maybe_unused]]const int& new_value)
         { 
             assert(old_value == 8080);
             assert(new_value == 5005);

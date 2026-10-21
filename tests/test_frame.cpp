@@ -9,7 +9,7 @@ __attribute__((noinline)) int addTenMore(int c, int d)
     return add(a, 10);
 }
 
-int main()
+int main([[maybe_unused]]int argc, [[maybe_unused]]char* argv[])
 {
     int a = 1;
     int b = 2;

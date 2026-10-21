@@ -1,0 +1,145 @@
+#include <atomic>
+#include <cstdlib>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <pans/fiber.h>
+#include <pans/macros.h>
+
+namespace{
+
+void TestFiber1()
+{
+    std::vector<int> steps;
+    pans::Fiber::ptr fiber = std::make_shared<pans::Fiber>([&](){
+        ASSERT_RETNONE2(pans::Fiber::Current() == fiber.get(), "Current() did not return running fiber"); // ptr
+        ASSERT_RETNONE2(pans::Fiber::GetThis() == fiber, "GetThis() did not preserve shared ownership"); // shared_ptr
+        ASSERT_RETNONE2(pans::Fiber::GetFiberId() == fiber->getId(), "Running fiber ID mismatch");
+        steps.push_back(1);
+        pans::Fiber::YieldToReady();
+        steps.push_back(3);
+    });
+    ASSERT_RETNONE2(fiber->getState() == pans::Fiber::State::INIT, "new fiber should start in INIT");
+    fiber->resume();
+    ASSERT_RETNONE2(fiber->getState() == pans::Fiber::State::READY, "yielded fiber should be READY");
+    steps.push_back(2);
+    fiber->resume();
+    ASSERT_RETNONE2(fiber->getState() == pans::Fiber::State::TERM, "completed fiber should be TERM");
+    ASSERT_RETNONE2((steps == std::vector<int>{1,2,3}), "fiber execution order mismatch");
+    ASSERT_RETNONE2(pans::Fiber::Current() == nullptr, "caller should not be reported as a fiber");
+    ASSERT_RETNONE2(pans::GetFiberId() == 0, "caller fiber id should be 0");
+}
+
+void TestFiber2()
+{
+    int executions = 0;
+    pans::Fiber::ptr fiber = std::make_shared<pans::Fiber>([&](){
+        ++executions;
+        pans::Fiber::YieldToHold(pans::Fiber::WaitReason::IO);
+        ++executions;
+    });
+    fiber->resume();
+    ASSERT_RETNONE2(fiber->getState() == pans::Fiber::State::WAITING, "held fiber should be WAITING");
+    ASSERT_RETNONE2(fiber->getWaitReason() == pans::Fiber::WaitReason::IO, "wait reson was not retained");
+    bool rejected = false;
+    try
+    {
+        fiber->resume();
+    }
+    catch(const std::logic_error&)
+    {
+        rejected = true;
+    }
+    ASSERT_RETNONE2(rejected, "WAITING fiber resumed without wake()");
+    std::atomic<int> successful_wakes{0};
+    std::vector<std::thread> wake_threads;
+    for (int i = 0; i < 8; ++i)
+    {
+        wake_threads.emplace_back([&](){
+            if(fiber->wake())
+            {
+                successful_wakes.fetch_add(1, std::memory_order_relaxed);
+            }
+        });
+    }
+    for (std::thread& thread : wake_threads)
+    {
+        thread.join();
+    }
+    ASSERT_RETNONE2(successful_wakes.load(std::memory_order_relaxed) == 1, "impossible to wake a WAITING fiber more than once");
+    ASSERT_RETNONE2(fiber->getWaitReason() == pans::Fiber::WaitReason::None, "wake() should clear wait reason");
+    fiber->resume();
+    ASSERT_RETNONE2(fiber->getState() == pans::Fiber::State::TERM, "woken fiber did not TERM");
+    ASSERT_RETNONE2(executions == 2, "woken fiber did not resume correctly");
+}
+
+void TestFiber3()
+{
+    pans::Fiber::ptr fiber = std::make_shared<pans::Fiber>([&](){
+        throw std::runtime_error("test fiber failure");
+    });
+    const std::uint64_t id = fiber->getId();
+    fiber->resume();
+    ASSERT_RETNONE2(fiber->getState() == pans::Fiber::State::EXCEPT, "fiber throwing error must be EXCEPT");
+    ASSERT_RETNONE2(fiber->getException() != nullptr, "fiber exception was not retained");
+    bool rethrown = false;
+    try
+    {
+        fiber->rethrowIfFailed();
+    }
+    catch(const std::runtime_error& exception)
+    {
+        rethrown = (std::string(exception.what()) == "test fiber failure");
+    }
+    ASSERT_RETNONE2(rethrown, "original fiber exception was not rethown");
+
+    bool reset_flag = false;
+    fiber->reset([&](){
+        reset_flag = true;
+    });
+    ASSERT_RETNONE2(fiber->getState() == pans::Fiber::State::INIT, "reset fiber should be INIT");
+    ASSERT_RETNONE2(fiber->getException() == nullptr, "reset fiber should not retain old exception");
+    ASSERT_RETNONE2(fiber->getId() == id, "reset should preserve fiber id");
+    fiber->resume();
+    ASSERT_RETNONE2(reset_flag && fiber->getState() == pans::Fiber::State::TERM, "task after reset did not run properly");
+}
+
+void TestFiber4()
+{
+    bool invalid_size_rejected = false;
+    try
+    {
+        pans::Fiber::Options invalid_options;
+        invalid_options.stackSize = 1;
+        auto invalid = std::make_shared<pans::Fiber>([](){}, invalid_options);
+        static_cast<void>(invalid);
+    }
+    catch(const std::invalid_argument&)
+    {
+        invalid_size_rejected = true;
+    }
+    ASSERT_RETNONE2(invalid_size_rejected, "invalid fiber stack size should not be accepted");
+    pans::Fiber::Options valid_options;
+    valid_options.stackSize = pans::Fiber::DEFAULT_STACK_SIZE * 2;
+    valid_options.guardPage = false;
+    auto fiber = std::make_shared<pans::Fiber>([](){}, valid_options);
+    ASSERT_RETNONE2(fiber->getStackSize() == valid_options.stackSize, "customized stack size was not retained");
+    ASSERT_RETNONE2(!fiber->hasGuardPage(), "guard-page option was not retained");
+    fiber->resume();
+    ASSERT_RETNONE2(fiber->getState() == pans::Fiber::State::TERM, "customized stack fiber did not terminate correctly");
+}
+
+}
+
+int main()
+{
+    const std::uint64_t baseline = pans::Fiber::TotalFibers();
+    TestFiber1();
+    TestFiber2();
+    TestFiber3();
+    TestFiber4();
+    ASSERT_RETVAL2(pans::Fiber::TotalFibers() == baseline, EXIT_FAILURE, "fiber lifetime counter leaked");
+}

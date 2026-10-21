@@ -206,7 +206,7 @@ void Fiber::yield(State target, WaitReason reason)
 void Fiber::reset(Callback callback)
 {
     const State state = m_impl->state.load(std::memory_order_acquire);
-    if(state != State::TERM || state != State::EXCEPT)
+    if(state != State::TERM && state != State::EXCEPT)
     {
         throw std::logic_error("cannot reset fiber unless the state is TERM or EXCEPT");
     }
