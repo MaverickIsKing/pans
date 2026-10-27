@@ -1,8 +1,10 @@
-#include <pans/logger/log_level.h>
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <string>
+
+#include <pans/logger/log_level.h>
+#include <pans/macros.h>
 
 namespace pans {
 
@@ -22,6 +24,7 @@ std::string_view LogLevel::ToString(Level level) noexcept {
 
 LogLevel::Level LogLevel::FromString(std::string_view value) noexcept {
     std::array<char, 6> normalized{};
+    ASSERT_RETVAL(value.size() < normalized.size(), Level::LOG_LV_INFO);
     std::transform(value.begin(), value.end(), normalized.begin(), [](unsigned char character){
         return static_cast<char>(std::toupper(character));
     });
