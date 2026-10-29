@@ -13,6 +13,7 @@
 #include <thread>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <pans/export.h>
@@ -186,7 +187,7 @@ private:
     std::string m_name;
     bool m_useCaller{false};
     bool m_started{false};
-    std::size_t m_registerWorkers{0};
+    std::size_t m_registeredWorkers{0};
 protected:
     std::vector<ThreadId> m_threadIds;
     std::size_t m_threadCount{0};
