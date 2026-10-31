@@ -325,4 +325,205 @@ void Scheduler::run()
     t_schedulerFiber = previous_scheduler_fiber;
 }
 
+void Scheduler::taskFinished() noexcept
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_activeThreadCount.fetch_sub(1, std::memory_order_acq_rel);
+    }
+    m_condition.notify_all();
+}
+
+bool Scheduler::hasRunnableTaskNoLock(ThreadId current_thread) const
+{
+    for(const Task& task : m_tasks)
+    {
+        if(task.valid() && (task.threadId == ANY_THREAD || task.threadId == current_thread))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Scheduler::idle()
+{
+    const ThreadId thread_id = GetThreadId();
+    while(!canStop())
+    {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        m_condition.wait(lock, [this, thread_id](){
+            return hasRunnableTaskNoLock(thread_id) || canStopNoLock();
+        });
+        lock.unlock();
+        if(!canStop())
+        {
+            Fiber::YieldToHold(Fiber::WaitReason::External);
+        }
+    }
+}
+
+void Scheduler::stop()
+{
+    if(GetThis() == this && (!m_useCaller || GetThreadId() != m_rootThreadId))
+    {
+        throw std::logic_error("Scheduler::stop cannot be performed by its current worker thread");
+    }
+    if(m_useCaller && GetThreadId() != m_rootThreadId)
+    {
+        throw std::logic_error("a caller scheduler must be stopped by its master thread");
+    }
+    std::size_t wake_count = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_autoStop.store(true, std::memory_order_release);
+        m_stopping.store(true, std::memory_order_release);
+        if(!m_started && m_threads.empty() && m_tasks.empty())
+        {
+            return;
+        }
+        wake_count = m_threadCount + (m_rootFiber? 1U : 0U);
+    }
+    m_condition.notify_all();
+    for(std::size_t index = 0; index < wake_count; ++index)
+    {
+        tickle();
+    }
+    if(m_rootFiber && !canStop())
+    {
+        Fiber::State state = m_rootFiber->getState();
+        if(state == Fiber::State::WAITING)
+        {
+            (void)m_rootFiber->wake();
+            state = m_rootFiber->getState();
+        }
+        if(state == Fiber::State::INIT || state == Fiber::State::READY)
+        {
+            m_rootFiber->resume();
+        }
+        if(m_rootFiber->getState() == Fiber::State::EXCEPT)
+        {
+            reportFiberFailure(m_rootFiber);
+        }
+    }
+    std::vector<std::thread> threads;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        threads.swap(m_threads);
+    }
+    for(std::thread& thread : threads)
+    {
+        if(thread.joinable())
+        {
+            thread.join();
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_started = false;
+        m_registeredWorkers = 0;
+        if(m_useCaller)
+        {
+            m_threadIds.erase(std::remove_if(m_threadIds.begin(), m_threadIds.end(), [this](ThreadId id){
+                return id != m_rootThreadId;
+            }), m_threadIds.end());
+        }
+        else
+        {
+            m_threadIds.clear();
+        }
+    }
+}
+
+bool Scheduler::canStopNoLock() const noexcept
+{
+    return m_autoStop.load(std::memory_order_acquire) && m_stopping.load(std::memory_order_acquire) && m_tasks.empty() && m_activeThreadCount.load(std::memory_order_acquire) == 0;
+}
+
+void Scheduler::reportFiberFailure(const Fiber::ptr& fiber) const noexcept
+{
+    try
+    {
+        fiber->rethrowIfFailed();
+    }
+    catch(const std::exception& exception)
+    {
+        LOG_ERROR << "scheduler=" << m_name << " fiber=" << fiber->getId() << " failed:" << exception.what();
+    }
+    catch(...)
+    {
+        LOG_ERROR << "scheduler=" << m_name << " fiber=" << fiber->getId() << " failed with an unknown exception";
+    }
+}
+
+bool Scheduler::canStop()
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return canStopNoLock();
+}
+
+void Scheduler::switchTo(ThreadId thread_id)
+{
+    Scheduler* const source = GetThis();
+    if(source == this && (thread_id == ANY_THREAD || thread_id == GetThreadId()))
+    {
+        return;
+    }
+    Fiber::ptr current = Fiber::GetThis();
+    if(!current)
+    {
+        throw std::logic_error("Scheduler::switchTo must be called inside a fiber");
+    }
+    addTask(current, thread_id);
+    Fiber::YieldToHold(Fiber::WaitReason::External);
+}
+
+std::ostream& Scheduler::dump(std::ostream& output) const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    output << "[Scheduler name=" << m_name 
+           << " workers=" << m_threadCount 
+           << " active=" << m_activeThreadCount.load(std::memory_order_acquire) 
+           << " idle=" << m_idleThreadCount.load(std::memory_order_acquire)
+           << " stoppting=" << m_stopping.load(std::memory_order_acquire)
+           << "]\n      ";
+    for(std::size_t index = 0; index < m_threadIds.size(); ++index)
+    {
+        if(index != 0)
+        {
+            output << ", ";
+        }
+        output << m_threadIds[index];
+    }
+    return output;
+}
+
+SchedulerSwitcher::SchedulerSwitcher(Scheduler* target) : m_caller(Scheduler::GetThis())
+{
+    if(target != nullptr)
+    {
+        target->switchTo();
+    }
+}
+
+SchedulerSwitcher::~SchedulerSwitcher()
+{
+    if(m_caller == nullptr)
+    {
+        return;
+    }
+    try
+    {
+        m_caller->switchTo();
+    }
+    catch(const std::exception& exception)
+    {
+        LOG_ERROR << "SchedulerSwitcher could not return to its caller: " << exception.what();
+    }
+    catch(...)
+    {
+        LOG_ERROR << "SchedulerSwitcher could not return to its caller: unknown error";
+    }
+}
+
 }// namespace pans
