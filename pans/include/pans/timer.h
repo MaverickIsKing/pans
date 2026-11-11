@@ -2,7 +2,7 @@
 #define PANS_INCLUDE_PANS_TIMER_H
 
 #include <chrono>
-#include<atomic>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <vector>
