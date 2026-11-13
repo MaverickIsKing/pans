@@ -84,7 +84,7 @@ public:
     void switchTo(ThreadId thread_id = ANY_THREAD);
 
     std::ostream& dump(std::ostream& output) const;
-private:
+protected:
     virtual void tickle();
     
     void run();
