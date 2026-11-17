@@ -35,7 +35,7 @@ public:
     [[nodiscard]] static IOManager* GetThis() noexcept;
 
     [[nodiscard]] u64 registerCancellationAction(std::function<void()> action);
-    void unregisterCancellationAction(u64 key);
+    void unregisterCancellationAction(u64 key) noexcept;
 
     [[nodiscard]] bool isShuttingDown() const noexcept;
 

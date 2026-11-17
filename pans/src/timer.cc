@@ -116,7 +116,7 @@ Timer::ptr TimerManager::addConditionTimer(Duration interval, Callback callback,
 {
     ASSERT_RETVAL2(callback, nullptr, "conditional timer callback cannot be empty");
     return addTimer(interval, [condition = std::move(condition), callback = std::move(callback)]() mutable {
-        if (condition.lock())
+        if (auto guard = condition.lock())
         {
             callback();
         }
