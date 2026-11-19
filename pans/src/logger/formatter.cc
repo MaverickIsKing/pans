@@ -1,4 +1,5 @@
 #include "logger/formatter.h"
+#include <pans/macros.h>
 #include <unordered_map>
 
 namespace pans::detail {

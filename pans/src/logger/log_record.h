@@ -2,12 +2,11 @@
 #define PANS_SRC_LOGGER_LOG_RECORD_H
 
 #include <chrono>
-#include <cstdint>
 // #include <source_location>
 #include <string_view>
 
 #include <pans/logger/log_level.h>
-#include <pans/macros.h>
+#include <pans/types.h>
 
 namespace pans::detail {
 

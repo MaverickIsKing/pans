@@ -1,3 +1,4 @@
+#include <pans/macros.h>
 #include <pans/mutex.h>
 #include <atomic>
 #include <chrono>
