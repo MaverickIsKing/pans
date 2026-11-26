@@ -12,11 +12,22 @@
 #include <pans/export.h>
 #include <pans/types.h>
 
+#include <atomic>
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <pans/export.h>
+#include <pans/types.h>
+
 namespace pans {
 
 [[nodiscard]] PANS_API bool IsHookEnable() noexcept;
 
-PANS_API void SetHookEnable(bool enable) noexcept;
+PANS_API void SetHookEnable(bool enabled) noexcept;
 
 } // namespace pans
 
@@ -58,7 +69,7 @@ extern PANS_API recvfrom_fun recvfrom_f;
 using recvmsg_fun = ssize_t (*)(int, struct msghdr*, int);
 extern PANS_API recvmsg_fun recvmsg_f;
 
-using recvmmsg_fun = ssize_t (*)(int, struct mmsghdr*, unsigned int, int, struct timespec*);
+using recvmmsg_fun = int (*)(int, struct mmsghdr*, unsigned int, int, struct timespec*);
 extern PANS_API recvmmsg_fun recvmmsg_f;
 
 using write_fun = ssize_t (*)(int, const void*, size_t);
