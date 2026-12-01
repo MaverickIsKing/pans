@@ -8,6 +8,7 @@
 #include <pans/logger/log.h>
 #include <pans/utils/thread_utils.h>
 #include <pans/scheduler.h>
+#include <pans/hook.h>
 
 namespace pans {
 
@@ -16,6 +17,22 @@ namespace {
 const LoggerPtr g_logger = PANS_LOG_NAME("system");
 thread_local Scheduler* t_scheduler = nullptr;
 thread_local Fiber* t_schedulerFiber = nullptr;
+
+class HookStateGuard final
+{
+public:
+    HookStateGuard() noexcept : m_previous(IsHookEnable())
+    {
+        SetHookEnable(true);
+    }
+
+    ~HookStateGuard() noexcept
+    {
+        SetHookEnable(m_previous);
+    }
+private:
+    bool m_previous;
+};
 
 [[nodiscard]] std::string WorkerName(const std::string& scheduler_name, std::size_t index)
 {
@@ -204,6 +221,7 @@ void Scheduler::tickle()
 
 void Scheduler::run()
 {
+    HookStateGuard hook_state_guard;
     Scheduler* const previous_scheduler = t_scheduler;
     Fiber* const previous_scheduler_fiber = t_schedulerFiber;
     setThis();

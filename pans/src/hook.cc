@@ -274,16 +274,16 @@ retry:
         ssize_t n = 0;
         do
         {
-            n = fun(fd. std::forward<Args>(args)...);
+            n = fun(fd, std::forward<Args>(args)...);
         }
         while(n == -1 && errno == EINTR);
-        if(n == -1 && (errno == EAGAIN || errno = EWOULDBLOCK))
+        if(n == -1 && (errno == EAGAIN || errno == EWOULDBLOCK))
         {
             if(WaitForEvent(fd, event, timeout_ms, ctx, epoch) != 0)
             {
                 return -1;
             }
-            goto retey;
+            goto retry;
         }
         return n;
     }
@@ -593,15 +593,129 @@ int close(int fd)
 }
 
 
-int fcntl(int, int, ...)
+int fcntl(int fd, int cmd, ...)
 {
-
+    va_list va;
+    va_start(va, cmd);
+    switch(cmd)
+    {
+        case F_SETFL:
+        {
+            int arg = va_arg(va, int);
+            va_end(va);
+            pans::FdCtx::ptr ctx =pans::GetFdContext(fd, pans::HookRuntimeAvaliable());
+            if(!ctx || ctx->isClosed() || !ctx->isSocket())
+            {
+                return fcntl_f(fd, cmd, arg);
+            }
+            const bool user_nonblock = (arg & O_NONBLOCK) != 0;
+            arg |= O_NONBLOCK;
+            int ret = fcntl_f(fd, cmd, arg);
+            if(ret ==0)
+            {
+                ctx->setUserNonBlock(user_nonblock);
+            }
+            return ret;
+        }
+        case F_GETFL:
+        {
+            va_end(va);
+            int arg = fcntl_f(fd, cmd);
+            pans::FdCtx::ptr ctx = pans::GetFdContext(fd);
+            if(arg < 0 || ctx->isClosed() || !ctx->isSocket())
+            {
+                return arg;
+            }
+            if(ctx->getUserNonBlock())
+            {
+                return arg | O_NONBLOCK;
+            }
+            return arg & ~O_NONBLOCK;
+        }
+        case F_DUPFD:
+#ifdef F_DUPFD_CLOSEXEC
+        case F_DUPFD_CLOEXEC:
+#endif
+        case F_SETFD:
+        case F_SETOWN:
+        case F_SETSIG:
+        case F_NOTIFY:
+#ifdef F_SETPIPE_SZ
+        case F_SETPIPE_SZ:
+#endif
+#ifdef F_ADD_SEALS
+        case F_ADD_SEALS:
+#endif
+        {
+            int arg = va_arg(va, int);
+            va_end(va);
+            return fcntl_f(fd, cmd, arg);
+        }
+        case F_GETFD:
+        case F_GETOWN:
+        case F_GETSIG:
+        case F_GETLEASE:
+#ifdef F_GETPIPE_SZ
+        case F_GETPIPE_SZ:
+#endif
+#ifdef F_GET_SEALS
+        case F_GET_SEALS:
+#endif   
+        {
+            va_end(va);
+            return fcntl_f(fd, cmd);
+        }
+        case F_SETLK:
+        case F_SETLKW:
+        case F_GETLK:
+#ifdef F_OFD_SETLK
+        case F_OFD_SETLK:
+        case F_OFD_SETLKW:
+        case F_OFD_GETLK:
+#endif
+        {
+            struct flock* arg = va_arg(va, struct flock*);
+            va_end(va);
+            return fcntl_f(fd, cmd, arg);
+        }
+#ifdef F_GETOWN_EX
+        case F_GETOWN_EX:
+        case F_SETOWN_EX:  
+        {
+            struct f_owner_ex* arg = va_arg(va, struct f_owner_ex*);
+            va_end(va);
+            return fcntl_f(fd, cmd, arg);
+        }
+#endif
+        default:
+            va_end(va);
+            return fcntl_f(fd, cmd);
+    }
 }
 
 
-int ioctl(int, unsigned long, ...)
+int ioctl(int fd, unsigned long request, ...)
 {
-
+    va_list va;
+    va_start(va, request);
+    void* arg = va_arg(va, void*);
+    va_end(va);
+    if(request == FIONBIO)
+    {
+        int* requested = static_cast<int*>(arg);
+        pans::FdCtx::ptr ctx = pans::GetFdContext(fd, pans::HookRuntimeAvaliable());
+        if(requested != nullptr && ctx && !ctx->isClosed() && ctx->isSocket())
+        {
+            const int nonblock = 1;
+            int ret = ioctl_f(fd, request, &nonblock);
+            if(ret == 0)
+            {
+                ctx->setUserNonBlock(*requested != 0);
+            }
+            return ret;
+        }
+    }
+    return ioctl_f(fd, request, arg);
 }
 
 
@@ -611,15 +725,92 @@ int getsockopt(int sockfd, int level, int optname, void* optval, socklen_t* optl
 }
 
 
-int setsockopt(int, int, int, const void*, socklen_t)
+int setsockopt(int sockfd, int level, int optname, const void* optval, socklen_t optlen) noexcept
 {
-
+    int ret = setsockopt_f(sockfd, level, optname, optval, optlen);
+    if (ret != 0 || level != SOL_SOCKET || (optname != SO_RCVTIMEO && optname!= SO_SNDTIMEO) || optval == nullptr || optlen < sizeof(timeval))
+    {
+        return ret;
+    }
+    pans::FdCtx::ptr ctx = pans::GetFdContext(sockfd, pans::HookRuntimeAvaliable());
+    if(ctx)
+    {
+        const timeval* v = static_cast<const timeval*>(optval);
+        const u64 seconds = static_cast<u64>(v->tv_sec);
+        const u64 micros = static_cast<u64>(v->tv_usec);
+        u64 timeout_ms = INVALID64;
+        if (seconds !=0 || micros != 0)
+        {
+            timeout_ms = seconds > (std::numeric_limits<u64>::max() - 999U) / 1000U ? std::numeric_limits<u64>::max() - 1U : seconds * 1000U + (micros + 999U) / 1000U;
+        }
+        ctx->setTimeout(optname, timeout_ms);
+    }
+    return ret;
 }
 
 
-int connect_with_timeout(int fd, const struct sockaddr* address, socklen_t address_length, u64 timeout_ms)
+int connect_with_timeout(int fd, const struct sockaddr* addr, socklen_t addrlen, u64 timeout_ms)
 {
+    if(!pans::HookRuntimeAvaliable())
+    {
+        return connect_f(fd, addr, addrlen);
+    }
+    try
+    {
+        pans::FdCtx::ptr ctx = pans::FdManager::Instance().get(fd, true);
+        if(!ctx || ctx->isClosed())
+        {
+            errno = EBADF;
+            return -1;
+        }
+        if(!ctx->isSocket() || ctx->getUserNonBlock())
+        {
+            return connect_f(fd, addr, addrlen);
+        }
 
+        const auto epoch = ctx->getCancelEpoch(false);
+        int n = connect_f(fd, addr, addrlen);
+        if(n == 0)
+        {
+            return 0;
+        }
+        else if(n != -1 || errno != EINPROGRESS)
+        {
+            return -1;
+        }
+        int ret = pans::WaitForEvent(fd, pans::IOManager::Event::WRITE, timeout_ms, ctx, epoch);
+        if(ret != 0)
+        {
+            return -1;
+        }
+        if(ctx->getCancelEpoch(false) != epoch)
+        {
+            errno = ECANCELED;
+            return -1;
+        }
+        int error = 0;
+        socklen_t len = sizeof(error);
+        if(getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &len))
+        {
+            return -1;
+        }
+        if(error != 0)
+        {
+            errno = error;
+            return -1;
+        }
+    }
+    catch(const std::bad_alloc&)
+    {
+        errno = ENOMEM;
+    }
+    catch(...)
+    {
+        errno = EIO;
+    }
+    return -1;
 }
 
 } // extern "C"
+
+#undef HOOK_FUN
