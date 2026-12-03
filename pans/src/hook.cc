@@ -65,7 +65,7 @@ __attribute__((constructor(101))) void hook_init() noexcept
 
 bool HookRuntimeAvaliable() noexcept
 {
-    return IsHookEnable() && IOManager::GetThis() != nullptr && Fiber::GetThis() != nullptr;
+    return IsHookEnable() && IOManager::GetThis() != nullptr && Fiber::Current() != nullptr;
 }
 
 FdCtx::ptr GetFdContext(int fd, bool auto_create = false) noexcept
@@ -622,7 +622,7 @@ int fcntl(int fd, int cmd, ...)
             va_end(va);
             int arg = fcntl_f(fd, cmd);
             pans::FdCtx::ptr ctx = pans::GetFdContext(fd);
-            if(arg < 0 || ctx->isClosed() || !ctx->isSocket())
+            if(arg < 0 || !ctx || ctx->isClosed() || !ctx->isSocket())
             {
                 return arg;
             }
@@ -633,12 +633,13 @@ int fcntl(int fd, int cmd, ...)
             return arg & ~O_NONBLOCK;
         }
         case F_DUPFD:
-#ifdef F_DUPFD_CLOSEXEC
+#ifdef F_DUPFD_CLOEXEC
         case F_DUPFD_CLOEXEC:
 #endif
         case F_SETFD:
         case F_SETOWN:
         case F_SETSIG:
+        case F_SETLEASE:
         case F_NOTIFY:
 #ifdef F_SETPIPE_SZ
         case F_SETPIPE_SZ:
