@@ -800,6 +800,7 @@ int connect_with_timeout(int fd, const struct sockaddr* addr, socklen_t addrlen,
             errno = error;
             return -1;
         }
+        return 0;
     }
     catch(const std::bad_alloc&)
     {

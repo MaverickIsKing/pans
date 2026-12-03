@@ -53,7 +53,7 @@ void test_socket()
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(80);
-    inet_pton(AF_INET, "180.101.49.44", &addr.sin_addr.s_addr);
+    inet_pton(AF_INET, "180.101.51.73", &addr.sin_addr.s_addr);
     LOG_INFO << "begin connect";
     int ret = connect(sock, (const sockaddr*)&addr, sizeof(addr));
     LOG_INFO << "connect ret" << ret;
