@@ -1,5 +1,6 @@
 # pans
 Reactor+MultiThreading+MultiCoroutines Framework, Suitable for High Performance Server.
+Following huajianke pans from bilibili
 
 ## coding conventions
 constants: Using capital letters
