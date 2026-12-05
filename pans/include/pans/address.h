@@ -3,6 +3,7 @@
 
 #include <memory>
 #include <string>
+#include <sys/types.h>
 #include <sys/un.h>
 #include <arpa/inet.h>
 #include <unistd.h>
@@ -124,6 +125,8 @@ public:
 
     std::ostream& insert(std::ostream& os) const override;
 
+    void setAddrLen(u32 v);
+    [[nodiscard]] std::string getPath() const;
 private:
     sockaddr_un m_addr;
     socklen_t m_length;
@@ -146,7 +149,7 @@ private:
     sockaddr m_addr;
 };
 
-std::ostream& operator<<(std::ostream& os, Address& addr);
+std::ostream& operator<<(std::ostream& os, const Address& addr);
 
 } // namespace pans
 
