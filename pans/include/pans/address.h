@@ -51,6 +51,7 @@ public:
     using ptr = std::shared_ptr<IPAddress>;
 
     [[nodiscard]] static IPAddress::ptr Create(const char* address, u16 port = 0);
+    [[nodiscard]] virtual std::string toIPString() const = 0;
     [[nodiscard]] virtual IPAddress::ptr broadcastAddress(u32 prefix_len) const = 0;
     [[nodiscard]] virtual IPAddress::ptr networkAddress(u32 prefix_len) const = 0;
     [[nodiscard]] virtual IPAddress::ptr subnetMask(u32 prefix_len) const = 0;
@@ -73,6 +74,7 @@ public:
     [[nodiscard]] socklen_t getAddrLen() const noexcept override;
 
     std::ostream& insert(std::ostream& os) const override;
+    [[nodiscard]] std::string toIPString() const override;
 
     [[nodiscard]] IPAddress::ptr broadcastAddress(u32 prefix_len) const override;
     [[nodiscard]] IPAddress::ptr networkAddress(u32 prefix_len) const override;
@@ -100,6 +102,7 @@ public:
     [[nodiscard]] socklen_t getAddrLen() const noexcept override;
 
     std::ostream& insert(std::ostream& os) const override;
+    [[nodiscard]] std::string toIPString() const override;
 
     [[nodiscard]] IPAddress::ptr broadcastAddress(u32 prefix_len) const override;
     [[nodiscard]] IPAddress::ptr networkAddress(u32 prefix_len) const override;
