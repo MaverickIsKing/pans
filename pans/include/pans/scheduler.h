@@ -149,7 +149,7 @@ private:
     }
 
     template<typename Callable>
-    requires std::invocable<std::decay_t<Callable>> && std::constructible_from<Callback, Callable>
+    requires std::is_invocable_v<std::decay_t<Callable>> && std::constructible_from<Callback, Callable>
     [[nodiscard]] static Task MakeTask(Callable&& callback, ThreadId thread_id)
     {
         return Task(Callback(std::forward<Callable>(callback)), thread_id);

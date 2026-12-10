@@ -564,6 +564,24 @@ IPAddress::ptr IPv6Address::networkAddress(u32 prefix_len) const
     return std::make_shared<IPv6Address>(result);
 }
 
+IPAddress::ptr IPv6Address::subnetMask(u32 prefix_len) const
+{
+    if(prefix_len > 128)
+    {
+        return nullptr;
+    }
+    sockaddr_in6 result{};
+    result.sin6_family = AF_INET6;
+    for(unsigned i = 0; i < 16; ++i)
+    {
+        const unsigned start = i * 8;
+        const unsigned kept = prefix_len <= start ? 0 : std::min(8U, prefix_len - start);
+        const auto mask = static_cast<u8>(kept == 0 ? 0 : 0xFFU << (8- kept));
+        result.sin6_addr.s6_addr[i] = mask;
+    }
+    return std::make_shared<IPv6Address>(result);
+}
+
 u16 IPv6Address::getPort() const noexcept
 {
     return byteswapOnLittleEndian(m_addr.sin6_port);
