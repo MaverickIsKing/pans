@@ -48,11 +48,11 @@ public:
     [[nodiscard]] s64 getRecvTimeout() const;
 
     void setSendTimeout(s64 milliseconds);
-    void setRecvTimeout(u64 milliseconds);
+    void setRecvTimeout(s64 milliseconds);
     void setSendTimeout(std::chrono::milliseconds duration) { setSendTimeout(duration.count()); }
     void setRecvTimeout(std::chrono::milliseconds duration) { setRecvTimeout(duration.count()); }
 
-    [[nodiscard]] bool getOption(int level, int option, void* value, socklen_t length) const;
+    [[nodiscard]] bool getOption(int level, int option, void* value, socklen_t* length) const;
     [[nodiscard]] bool setOption(int level, int option, const void* value, socklen_t length);
 
     template<typename T>
