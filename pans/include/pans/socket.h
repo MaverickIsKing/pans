@@ -60,12 +60,12 @@ public:
     [[nodiscard]] bool getOption(int level, int option, T& value) const
     {
         socklen_t length = sizeof(T);
-        return getOption(level, option, &value, length);
+        return getOption(level, option, &value, &length);
     }
 
     template <typename T>
     requires std::is_trivially_copyable_v<T>
-    [[nodiscard]] bool setOption(int level, int option, const T& value) const
+    [[nodiscard]] bool setOption(int level, int option, const T& value)
     {
         return setOption(level, option, &value, sizeof(T));
     }
@@ -104,7 +104,7 @@ public:
     }
 
     [[nodiscard]] virtual ssize_t sendTo(const void* buffer, size_t length, const Address::ptr& to, int flags = 0);
-    [[nodiscard]] virtual ssize_t sendTo(const iovec* buffers, size_t counter, const Address::ptr& to, int flags = 0);
+    [[nodiscard]] virtual ssize_t sendTo(const iovec* buffers, size_t count, const Address::ptr& to, int flags = 0);
     [[nodiscard]] virtual ssize_t recvFrom(void* buffer, size_t length, Address::ptr from, int flags = 0);
     [[nodiscard]] virtual ssize_t recvFrom(iovec* buffers, size_t count, Address::ptr from, int flags = 0);
 

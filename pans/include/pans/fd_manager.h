@@ -35,7 +35,7 @@ public:
 
     [[nodiscard]] u64 getTimeout(int type) const noexcept;
 
-    void calcelWait(bool reading) noexcept { (reading ? m_readCancelEpoch : m_writeCancelEpoch).fetch_add(1, std::memory_order_acq_rel); }
+    void cancelWait(bool reading) noexcept { (reading ? m_readCancelEpoch : m_writeCancelEpoch).fetch_add(1, std::memory_order_acq_rel); }
 
     [[nodiscard]] u64 getCancelEpoch(bool reading) const noexcept { return (reading ? m_readCancelEpoch : m_writeCancelEpoch).load(std::memory_order_acquire); }
     
