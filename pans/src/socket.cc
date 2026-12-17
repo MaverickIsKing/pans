@@ -486,4 +486,253 @@ bool Socket::cancelAll()
     return IOManager::CancelFdAcrossManagers(fd);
 }
 
+std::ostream& Socket::dump(std::ostream& s) const
+{
+    s << "[Socket fd = " << getSocket() << " family = " << m_family << " type = " << m_type << " connected = " << isConnected();
+    if(m_localAddress)
+    {
+        s << " local = " << m_localAddress->toString();
+    }
+    if(m_remoteAddress)
+    {
+        s << " remote = " << m_remoteAddress->toString();
+    }
+    return s << "]";
+}
+
+std::string Socket::toString() const
+{
+    std::ostringstream s;
+    dump(s);
+    return s.str();
+}
+
+std::ostream& operator<<(std::ostream& s, const Socket& socket)
+{
+    return socket.dump(s);
+}
+
+SSLSocket::SSLSocket(int family, int type, int protocol) noexcept : Socket(family, type, protocol)
+{}
+
+SSLSocket::ptr SSLSocket::CreateTCP(const Address::ptr& a)
+{
+    if(!a)
+    {
+        errno = EINVAL;
+        return {};
+    }
+    return std::make_shared<SSLSocket>(a->getFamily());
+}
+
+SSLSocket::ptr SSLSocket::CreateTCPSocket()
+{
+    return std::make_shared<SSLSocket>(IPv4);
+}
+
+SSLSocket::ptr SSLSocket::CreateTCPSocket6()
+{
+    return std::make_shared<SSLSocket>(IPv6);
+}
+
+void SSLSocket::setPeerVerification(bool enabled, std::string ca, std::string name)
+{
+    auto config = std::make_unique<ClientVerification>();
+    config->verifyPeer = enabled;
+    config->caFile = std::move(ca);
+    config->serverName = std::move(name);
+    m_clientVerification = std::move(config);
+}
+
+bool SSLSocket::loadCertificates(const std::string& cert, const std::string& key)
+{
+    auto context = std::shared_ptr<SSL_CTX>(SSL_CTX_new(TLS_server_method()), SSL_CTX_free);
+    if(!context)
+    {
+        return false;
+    }
+    if(!SSL_CTX_set_min_proto_version(context.get(), TLS1_2_VERSION))
+    {
+        LOG_ERROR << "Set SSL_CTX min version failed.";
+        return false;
+    }
+    if(SSL_CTX_use_certificate_chain_file(context.get(), cert.c_str()) != 1)
+    {
+        LOG_ERROR << "SSL_CTX_use_certificate_chain_file(" << cert.c_str() << ") error";
+        return false;
+    }
+    if(SSL_CTX_use_PrivateKey_file(context.get(), key.c_str(), SSL_FILETYPE_PEM) != 1)
+    {
+        LOG_ERROR << "SSL_CTX_use_PrivateKey_file(" << key << ") error";
+        return false;
+    }
+    if(SSL_CTX_check_private_key(context.get()) != 1)
+    {
+        LOG_ERROR << "SSL_CTX_check_private_key cert_file = " << cert << " key file = " << key << " failed.";
+        return false;
+    }
+    m_ctx = std::move(context);
+    return true;
+}
+
+bool SSLSocket::tlsInit()
+{
+    if(!m_ctx)
+    {
+        errno = EINVAL;
+        return false;
+    }
+    ERR_clear_error();
+    m_ssl.reset(SSL_new(m_ctx.get()));
+    if(!m_ssl || SSL_set_fd(m_ssl.get(), getSocket()) != 1)
+    {
+        errno = m_ssl ? EPROTO : ENOMEM;
+        m_ssl.reset();
+        LOG_ERROR << "tslInit failed. errno = " << errno << " errstr = " << strerror(errno) << " OpenSSL error = " << ERR_get_error();
+        return false;
+    }
+    SSL_set_mode(m_ssl.get(), SSL_MODE_ENABLE_PARTIAL_WRITE | SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
+    return true;
+}
+
+SSLSocket::ptr SSLSocket::acceptTransport()
+{
+    auto session = std::make_shared<SSLSocket>(m_family, m_type, m_protocol);
+    session->m_ctx = m_ctx;
+    return acceptInto(*session) ? session : nullptr;
+}
+
+bool SSLSocket::acceptHandshake()
+{
+    if(!isValid())
+    {
+        errno = ENOTCONN;
+        return false;
+    }
+    if(!m_ssl && !tlsInit())
+    {
+        return false;
+    }
+    ERR_clear_error();
+    const int result = SSL_accept(m_ssl.get());
+    if(result == 1)
+    {
+        return true;
+    }
+    const int sslError = SSL_get_error(m_ssl.get(), result);
+    LOG_ERROR << "TSL acceptHandshake failed, SSL error = " << sslError << " OpenSSL error = " << ERR_get_error();
+    return false;
+}
+
+Socket::ptr SSLSocket::accept()
+{
+    auto session = acceptTransport();
+    if(!session)
+    {
+        return {};
+    }
+    if(!session->acceptHandshake())
+    {
+        (void)session->close();
+        return {}; 
+    }
+    return session;
+}
+
+bool SSLSocket::setVerification()
+{
+    if(!m_clientVerification)
+    {
+        m_clientVerification = std::make_unique<ClientVerification>();
+    }
+    const auto& config = *m_clientVerification;
+    SSL_set_verify(m_ssl.get(), config.verifyPeer ? SSL_VERIFY_PEER : SSL_VERIFY_NONE, nullptr);
+    if(config.verifyPeer)
+    {
+        const int loaded = config.caFile.empty() ? SSL_CTX_set_default_verify_paths(m_ctx.get()) : SSL_CTX_load_verify_locations(m_ctx.get(), config.caFile.c_str(), nullptr);
+        if(loaded != 1)
+        {
+            errno = EPROTO;
+            return false;
+        }
+    }
+    std::string name = config.serverName;
+    if(name.empty())
+    {
+        if(auto ip = std::dynamic_pointer_cast<IPAddress>(m_remoteAddress))
+        {
+            name = ip->toIPString();
+        }
+    }
+    if(name.empty())
+    {
+        if(config.verifyPeer)
+        {
+            errno = EINVAL;
+            return false;
+        }
+        return true;
+    }
+    unsigned char bytes[16];
+    const bool numeric = inet_pton(AF_INET, name.c_str(), bytes) == 1 || inet_pton(AF_INET6, name.c_str(), bytes) == 1;
+    if(numeric && SSL_set_tlsext_host_name(m_ssl.get(), name.c_str()) != 1)
+    {
+        errno = EPROTO;
+        return false;
+    }
+    if(config.verifyPeer)
+    {
+        const int configured = numeric ? X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(m_ssl.get()), name.c_str()) : SSL_set1_host(m_ssl.get(), name.c_str());
+        if(configured != 1)
+        {
+            errno = EPROTO;
+            return false;
+        }
+    }
+    return true;
+}
+
+bool SSLSocket::connectHandshake()
+{
+    ERR_clear_error();
+    const int result = SSL_connect(m_ssl.get());
+    if(result != 1)
+    {
+        return true;
+    }
+    const int sslError = SSL_get_error(m_ssl.get(), result);
+    LOG_ERROR << "TSL connectHandshake failed, SSL error = " << sslError << " OpenSSL error = " << ERR_get_error();
+    return false;
+}
+
+bool SSLSocket::connect(const Address::ptr& a, u64 timeout)
+{
+    if(m_type != TCP)
+    {
+        errno = EPROTOTYPE;
+        return false;
+    }
+    m_ctx = std::shared_ptr<SSL_CTX>(SSL_CTX_new(TLS_client_method()), SSL_CTX_free);
+    if(!m_ctx)
+    {
+        errno = ENOMEM;
+        return false;
+    }
+    if(!SSL_CTX_set_min_proto_version(m_ctx.get(), TLS1_2_VERSION))
+    {
+        errno = EPROTO;
+        return false;
+    }
+    if(!Socket::connect(a, timeout))
+    {
+        return false;
+    }
+    if(!tlsInit() || !setVerification() || !connectHandshake())
+    {
+        (void)close();
+        return false;
+    }
+    return true;
+}
+
 }// namespace pans
