@@ -696,7 +696,7 @@ bool SSLSocket::connectHandshake()
 {
     ERR_clear_error();
     const int result = SSL_connect(m_ssl.get());
-    if(result != 1)
+    if(result == 1)
     {
         return true;
     }
@@ -733,6 +733,122 @@ bool SSLSocket::connect(const Address::ptr& a, u64 timeout)
         return false;
     }
     return true;
+}
+
+bool SSLSocket::close() noexcept
+{
+    m_ssl.reset();
+    return Socket::close();
+}
+
+ssize_t SSLSocket::send(const void* buffer, size_t length, int flags)
+{
+    (void)flags;
+    if(m_ssl)
+    {
+        return SSL_write(m_ssl.get(), buffer, length);
+    }
+    return -1;
+}
+
+ssize_t SSLSocket::send(const iovec* buffers, size_t length, int flags)
+{
+    (void)flags;
+    if(!m_ssl)
+    {
+        return -1;
+    }
+    int total = 0;
+    for(size_t i = 0; i < length; ++i)
+    {
+        int tmp = SSL_write(m_ssl.get(), buffers[i].iov_base, buffers[i].iov_len);
+        if(tmp <= 0)
+        {
+            return tmp;
+        }
+        total += tmp;
+        if(tmp != (int)buffers[i].iov_len)
+        {
+            break;
+        }
+    }
+    return total;
+}
+
+ssize_t SSLSocket::recv(void* buffer, size_t length, int flags)
+{
+    (void)flags;
+    if(m_ssl)
+    {
+        return SSL_read(m_ssl.get(), buffer, length);
+    }
+    return -1;
+}
+
+ssize_t SSLSocket::recv(iovec* buffers, size_t length, int flags)
+{
+    (void)flags;
+    if(!m_ssl)
+    {
+        return -1;
+    }
+    int total = 0;
+    for(size_t i = 0; i < length; ++i)
+    {
+        int tmp = SSL_read(m_ssl.get(), buffers[i].iov_base, buffers[i].iov_len);
+        if(tmp <= 0)
+        {
+            return tmp;
+        }
+        total += tmp;
+        if(tmp != (int)buffers[i].iov_len)
+        {
+            break;
+        }
+    }
+    return total;
+}
+
+ssize_t SSLSocket::sendTo(const void*, size_t, const Address::ptr&, int)
+{
+    errno = EOPNOTSUPP;
+    return -1;
+}
+
+ssize_t SSLSocket::sendTo(const iovec*, size_t, const Address::ptr&, int)
+{
+    errno = EOPNOTSUPP;
+    return -1;
+}
+
+ssize_t SSLSocket::recvFrom(void*, size_t, Address::ptr, int)
+{
+    errno = EOPNOTSUPP;
+    return -1;
+}
+
+ssize_t SSLSocket::recvFrom(iovec*, size_t, Address::ptr, int)
+{
+    errno = EOPNOTSUPP;
+    return -1;
+}
+
+ssize_t SSLSocket::recvFromAny(void*, size_t, Address::ptr&, int)
+{
+    errno = EOPNOTSUPP;
+    return -1;
+}
+
+ssize_t SSLSocket::recvFrom(mmsghdr*, unsigned, int, timespec*)
+{
+    errno = EOPNOTSUPP;
+    return -1;
+}
+
+std::ostream& SSLSocket::dump(std::ostream& s) const
+{
+    Socket::dump(s);
+    return s << " TLS = " << (m_ssl ? "active" : "inactive");
 }
 
 }// namespace pans
